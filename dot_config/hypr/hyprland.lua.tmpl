@@ -58,8 +58,10 @@ hl.on("hyprland.start", function()
     -- Set up the desktop portal environment for screensharing
     hl.exec_cmd("dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP")
 
+{{- if (eq .chezmoi.hostname "office") }}
     -- Start sunshine
     hl.exec_cmd("~/.local/bin/sunshine-start.sh")
+{{- end }}
 end)
 
 
@@ -295,4 +297,4 @@ hl.bind(mainMod .. " + down",  hl.dsp.window.resize({ x = 0,   y = 10,  relative
 
 -- Global shortcuts --
 --- bind forward mouse key to Discord push-to-talk
--hl.bind("mouse:276", hl.dsp.global("discord:discord-push-to-talk"))
+hl.bind("mouse:276", hl.dsp.global("discord:discord-push-to-talk"))
