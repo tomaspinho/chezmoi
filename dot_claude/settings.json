@@ -1,0 +1,9 @@
+{
+  "theme": "auto",
+  "model": "opus[1m]",
+  "attribution": {
+    "commit": "",
+    "pr": "",
+    "sessionUrl": false
+  }
+}
