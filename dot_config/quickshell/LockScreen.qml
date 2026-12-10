@@ -31,6 +31,36 @@ Item {
     property bool unlocking: false
     property string errorMessage: ""
 
+    // Caps Lock state, for the "Caps Lock on" hint under the password field
+    // (what hyprlock's `capslock_color` used to cover). Qt has no API for
+    // the lock-key state, so it's read from the keyboard LEDs in sysfs - one
+    // `inputN::capslock` per keyboard, and any of them lit counts.
+    property bool capsLock: false
+
+    function checkCapsLock() {
+        if (!capsProc.running) capsProc.running = true;
+    }
+
+    Process {
+        id: capsProc
+        command: ["sh", "-c", "cat /sys/class/leds/*::capslock/brightness 2>/dev/null"]
+        stdout: StdioCollector {
+            onStreamFinished: root.capsLock = text.split("\n").some(l => parseInt(l) > 0)
+        }
+    }
+
+    // Polled rather than event-driven: Caps Lock can be toggled on a
+    // surface that doesn't have focus, and the LED is the one place that
+    // always agrees with the compositor. Only polls while locked - read
+    // inside onTriggered, not bound, for the same broken `locked` notify
+    // described in beginLock().
+    Timer {
+        interval: 300
+        running: true
+        repeat: true
+        onTriggered: if (sessionLock.locked) root.checkCapsLock()
+    }
+
     // Fingerprint state, kept apart from `errorMessage` above: the two stacks
     // run at the same time and say unrelated things, so "Incorrect password"
     // and "Place your finger on ..." need to be able to sit on screen
@@ -82,6 +112,9 @@ Item {
         root.fingerprintSpoke = false;
         root.fingerprintSilentErrors = 0;
         sessionLock.locked = true;
+        // Fresh reading now; the poll only runs while locked, so the last
+        // value could be stale from the previous lock.
+        root.checkCapsLock();
         root.startPassword();
         root.startFingerprint();
     }
@@ -480,6 +513,10 @@ Item {
 
                                     Keys.onPressed: event => {
                                         switch (event.key) {
+                                        case Qt.Key_CapsLock:
+                                            // Don't wait for the next poll.
+                                            Qt.callLater(root.checkCapsLock);
+                                            break;
                                         case Qt.Key_Return:
                                         case Qt.Key_Enter:
                                             passwordField.submit();
@@ -493,6 +530,16 @@ Item {
                                         }
                                     }
                                 }
+                            }
+
+                            Text {
+                                width: parent.width
+                                horizontalAlignment: Text.AlignHCenter
+                                // nf-md-apple_keyboard_caps
+                                text: String.fromCodePoint(0xF0632) + "  Caps Lock on"
+                                color: Theme.colYellow
+                                font { family: Theme.fontFamily; pixelSize: Theme.fontSize - 3 }
+                                visible: root.capsLock
                             }
 
                             Text {
