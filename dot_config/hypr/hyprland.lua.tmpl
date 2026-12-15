@@ -60,7 +60,7 @@ hl.on("hyprland.start", function()
 
 {{- if (eq .chezmoi.hostname "office") }}
     -- Start sunshine
-    hl.exec_cmd("~/.local/bin/sunshine-start.sh")
+    hl.exec_cmd("~/.config/sunshine/sunshine-start.sh")
 {{- end }}
 end)
 
