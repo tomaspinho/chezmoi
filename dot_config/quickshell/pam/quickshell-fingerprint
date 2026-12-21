@@ -1,0 +1,24 @@
+#%PAM-1.0
+#
+# Fingerprint-only PAM stack for LockScreen.qml's second PamContext
+# (`fingerprint`, configDirectory: Quickshell.shellPath("pam")). The password
+# context uses the system's own "login" service; this one runs in parallel so
+# the password field never sits dead waiting on the reader (see pam_fprintd(8),
+# LIMITATIONS).
+#
+# Why it lives here instead of /etc/pam.d: this file is user-writable, so
+# anything running as this user could weaken it. That's acceptable only
+# because LockScreen.qml's IpcHandler already exposes `qs ipc call lock unlock`
+# with no authentication at all - a same-user process can already unlock, so
+# this file grants nothing new. If that IPC unlock is ever removed, move this
+# file to /etc/pam.d (root-owned) and drop configDirectory from LockScreen.qml.
+#
+# max-tries: non-matching touches per run before pam_fprintd gives up; the
+# shell restarts the run (capped by maxFingerprintRestarts).
+# timeout: seconds per run with no touch before pam_fprintd gives up.
+#
+# On a machine with no reader, pam_fprintd fails immediately and the shell
+# goes quiet after maxSilentErrors - the password field is unaffected.
+
+auth     required  pam_fprintd.so max-tries=3 timeout=60
+account  required  pam_unix.so
