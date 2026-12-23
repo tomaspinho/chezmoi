@@ -1,24 +1,37 @@
 #%PAM-1.0
 #
-# Fingerprint-only PAM stack for LockScreen.qml's second PamContext
-# (`fingerprint`, configDirectory: Quickshell.shellPath("pam")). The password
-# context uses the system's own "login" service; this one runs in parallel so
-# the password field never sits dead waiting on the reader (see pam_fprintd(8),
-# LIMITATIONS).
+# PAM stack for the quickshell lock screen's fingerprint reader, kept separate
+# from the password stack ("login") on purpose. PAM is a serialised
+# conversation, so a single stack holding both pam_fprintd and pam_unix would
+# block the password prompt for as long as the module sits waiting for a
+# finger. pam_fprintd(8) says so outright under LIMITATIONS and points at
+# running two stacks in parallel instead - which is what LockScreen.qml does.
 #
-# Why it lives here instead of /etc/pam.d: this file is user-writable, so
-# anything running as this user could weaken it. That's acceptable only
-# because LockScreen.qml's IpcHandler already exposes `qs ipc call lock unlock`
-# with no authentication at all - a same-user process can already unlock, so
-# this file grants nothing new. If that IPC unlock is ever removed, move this
-# file to /etc/pam.d (root-owned) and drop configDirectory from LockScreen.qml.
+# This lives here rather than in /etc/pam.d because PamContext.configDirectory
+# lets it, and it needs no root to install or edit alongside the rest of the
+# shell. It grants nothing that wasn't already reachable: the lock screen's own
+# IpcHandler exposes `qs ipc call lock unlock`, so anything running as this
+# user can already drop the lock outright. If that IPC unlock is ever removed,
+# move this file to /etc/pam.d/ (root-owned) and drop configDirectory from
+# LockScreen.qml, or this becomes the weakest way back in.
 #
-# max-tries: non-matching touches per run before pam_fprintd gives up; the
-# shell restarts the run (capped by maxFingerprintRestarts).
-# timeout: seconds per run with no touch before pam_fprintd gives up.
+# timeout=-1: never give up waiting for a finger. A lock screen can sit for
+# hours before anyone walks up to it, and the 30s default would quietly retire
+# the reader long before that. The wait is bounded by the lock ending instead -
+# LockScreen.qml aborts this context - which is the module loader handling the
+# no-limit case, as the man page asks.
 #
-# On a machine with no reader, pam_fprintd fails immediately and the shell
-# goes quiet after maxSilentErrors - the password field is unaffected.
+# max-tries=3: three non-matching touches ends the run. LockScreen.qml starts a
+# fresh one after that, up to a cap, so a laptop rubbing its sensor against the
+# inside of a bag can't retry forever.
+auth       required    pam_fprintd.so   max-tries=3 timeout=-1
 
-auth     required  pam_fprintd.so max-tries=3 timeout=60
-account  required  pam_unix.so
+# pam_fprintd only answers for auth; the other three groups are here because
+# PAM errors out on a stack with no entry for a group its caller asks about,
+# and answering all four is cheaper than depending on exactly which calls
+# quickshell's PamContext makes. They can't be `include`d from system-auth:
+# with a non-default config directory PAM resolves includes against that
+# directory too, not /etc/pam.d, so it all has to be inline.
+account    required    pam_unix.so
+password   required    pam_deny.so
+session    required    pam_permit.so
