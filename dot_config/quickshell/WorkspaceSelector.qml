@@ -2,11 +2,14 @@ import Quickshell.Hyprland
 import QtQuick
 import QtQuick.Layouts
 
-// The workspace strip: a fixed 1..count run of clickable numbers.
+// The workspace strip: a fixed 1..count run of clickable numbers, plus any
+// workspace beyond that range which currently exists.
 //
-// Deliberately fixed rather than driven off Hyprland.workspaces, so the strip
-// never reflows as workspaces come and go and an empty workspace still has
-// somewhere to click. Existence only changes a number's colour.
+// The 1..count run is deliberately fixed rather than driven off
+// Hyprland.workspaces, so it never reflows as workspaces come and go and an
+// empty workspace still has somewhere to click. Existence only changes a
+// number's colour. Workspaces outside that range (e.g. 7) appear only while
+// Hyprland has them, and drop out again once Hyprland destroys them.
 Row {
     id: workspaces
 
@@ -17,15 +20,28 @@ Row {
     // inherit the (wider) gap the bar uses between status items.
     spacing: 5
 
+    // Ids to show: the fixed 1..count run, then any existing extras in order.
+    // Special workspaces have negative ids and are left out.
+    readonly property var ids: {
+        const fixed = Array.from({ length: count }, (_, i) => i + 1);
+        const extra = Hyprland.workspaces.values
+            .map(w => w.id)
+            .filter(id => id > count);
+        const focused = Hyprland.focusedWorkspace?.id ?? 0;
+        if (focused > count && !extra.includes(focused))
+            extra.push(focused);
+        return fixed.concat(extra.sort((a, b) => a - b));
+    }
+
     Repeater {
-        model: workspaces.count
+        model: workspaces.ids
 
         RowLayout {
             id: entry
             required property int index
+            required property int modelData
 
-            // Hyprland numbers workspaces from 1; the Repeater index from 0.
-            readonly property int wsId: entry.index + 1
+            readonly property int wsId: entry.modelData
 
             Text {
                 // Non-null once the workspace actually exists, i.e. once
@@ -51,7 +67,7 @@ Row {
 
             // Rules go *between* numbers, so the last one has none.
             BarSeparator {
-                visible: entry.wsId < workspaces.count
+                visible: entry.index < workspaces.ids.length - 1
             }
         }
     }
